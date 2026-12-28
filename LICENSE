@@ -1,0 +1,34 @@
+IonVar — licence
+================
+
+This package holds three kinds of material, under three licences.
+
+1. CODE — every .py, .sh and .js file written for this project, and the tool's index.html:
+   MIT License.
+
+   Copyright (c) 2026 Moldenhauer Lab, Universidad Santo Tomás, Chile
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this
+   software and associated documentation files (the "Software"), to deal in the Software
+   without restriction, including without limitation the rights to use, copy, modify, merge,
+   publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+   to whom the Software is furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all copies or
+   substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+   FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE.
+
+2. THE LABEL SET AND THE REPORTS — the curated variant labels, the result tables, the reports and
+   the audit record: Creative Commons Attribution 4.0 International (CC BY 4.0). Attribute the
+   Moldenhauer Lab and cite the accompanying publication; the underlying measurements must be
+   attributed to the publications named in each label.
+
+3. THIRD-PARTY DATA redistributed here keeps its own licence, listed in CONTENTS.md:
+   AlphaMissense scores (CC BY 4.0), UniProt sequences and annotation (CC BY 4.0), AlphaFold DB
+   derived features (CC BY 4.0), ESM-2 derived features (see the ESM-2 terms).

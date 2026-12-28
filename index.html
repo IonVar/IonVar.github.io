@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IonVar — ion-channel variant interpretation</title>
+<meta name="claude:search" content="Lookup tool for missense variants in human ion channels. Enter a gene and an amino-acid change, for example SCN2A R1882Q, and it returns the pathogenicity predicted by AlphaMissense and, in the channel families with measured variants, the probability that the mechanism is gain or loss of function, together with each family's measured performance. It also shows the 19 possible substitutions at that position.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* one query, one answer: a query bar, two verdict cards, then the evidence under them */
+  --surface:#eef1f1; --card:#ffffff; --sunk:#f6f8f8;
+  --ink:#10191c; --ink-soft:#56666b; --line:#d6dedf;
+  --accent:#115c73;            /* controls, links, focus */
+  --gain:#b0502c;              /* gain of function */
+  --loss:#3a5fa0;              /* loss of function */
+  --benign:#2d7a52; --ambiguous:#9a6f16; --pathogenic:#ab382a;
+  --display:"Newsreader",Georgia,"Times New Roman",serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --surface:#0f1517; --card:#161e21; --sunk:#121a1c;
+  --ink:#e9eeee; --ink-soft:#9bacaf; --line:#2a3639;
+  --accent:#58b6cf; --gain:#e08a63; --loss:#8ca9e8;
+  --benign:#6cc08d; --ambiguous:#d8ad54; --pathogenic:#e2816f;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --surface:#0f1517; --card:#161e21; --sunk:#121a1c;
+  --ink:#e9eeee; --ink-soft:#9bacaf; --line:#2a3639;
+  --accent:#58b6cf; --gain:#e08a63; --loss:#8ca9e8;
+  --benign:#6cc08d; --ambiguous:#d8ad54; --pathogenic:#e2816f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+/* mapa topologico: la proteina de extremo a extremo con la posicion consultada marcada */
+.topo{background:var(--sunk);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 6px}
+.topo svg{display:block;width:100%;height:auto}
+.topo .where{font-size:.95rem;margin:10px 2px 4px}
+.topo .where b{font-weight:600}
+.tlegend{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:.78rem;color:var(--ink-soft);margin:8px 2px 6px}
+.tlegend span{display:inline-flex;align-items:center;gap:6px}
+.tlegend i{width:14px;height:10px;border-radius:2px;display:inline-block}
+/* mapa mundial: quien midio las variantes del canal consultado */
+.wmap{background:var(--sunk);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.wmap svg{display:block;width:100%;height:auto}
+.wmap .land{fill:var(--ink-soft);fill-opacity:.42;stroke:var(--line);stroke-width:.3}
+.wmap .mk{fill:var(--accent);fill-opacity:.7;stroke:var(--card);stroke-width:.5;cursor:pointer}
+.wmap .mk:hover,.wmap .mk.on{fill-opacity:.95}
+.labs{margin:14px 0 0;font-size:.92rem}
+.labs .pais{margin:14px 0 4px;font-weight:600}
+.labs .pais span{font-weight:400;color:var(--ink-soft);font-size:.85rem}
+.labs .ciudad{margin:8px 0 2px;color:var(--ink-soft);font-size:.82rem;letter-spacing:.02em;text-transform:uppercase}
+.labs ul{list-style:none;margin:0;padding:0}
+.labs li{padding:3px 0 3px 10px;border-left:2px solid var(--line)}
+.labs li b{font-weight:600}
+.labs li em{font-style:normal;color:var(--ink-soft)}
+.labs details{margin:4px 0 0 10px}
+.labs details summary{cursor:pointer;color:var(--accent);font-size:.85rem}
+html,body{margin:0}
+body{background:var(--surface);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:baseline;
+  padding:10px max(16px,calc(50% - 540px));background:color-mix(in srgb,var(--surface) 88%,transparent);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar strong{font-family:var(--display);font-weight:600;font-size:1rem;letter-spacing:.01em}
+.bar .chip{font-size:.78rem;color:var(--ink-soft);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.wrap{max-width:1080px;margin:0 auto;padding:28px max(16px,20px) 72px;display:flex;flex-direction:column;gap:18px}
+.lede{display:flex;flex-direction:column;gap:8px}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(1.8rem,1.3rem + 2vw,2.6rem);line-height:1.12;margin:0;text-wrap:balance}
+.lede p{margin:0;color:var(--ink-soft);max-width:66ch}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:14px 16px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1 1 180px}
+label{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+input{font:inherit;font-family:var(--mono);font-size:1rem;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+  background:var(--sunk);color:var(--ink);width:100%;min-width:0}
+input::placeholder{color:var(--ink-soft);opacity:.7}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;cursor:pointer}
+.go{background:var(--accent);color:#fff;padding:11px 22px;flex:0 0 auto}
+#reporttext{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--paper);color:var(--ink);resize:vertical;margin:10px 0}
+.reportrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.reportrow a.go{text-decoration:none;display:inline-block;border-radius:8px}
+.go:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.examples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.86rem;color:var(--ink-soft)}
+.examples button{font-family:var(--mono);font-size:.82rem;font-weight:500;background:var(--card);color:var(--accent);
+  border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+.examples button:hover{border-color:var(--accent)}
+.blindtest{border-left:3px solid var(--pathogenic);background:var(--card);border:1px solid var(--line);
+  border-left-width:3px;border-radius:0 var(--radius) var(--radius) 0;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.blindtest h2{font-family:var(--display);font-size:.95rem;font-weight:600;margin:0;letter-spacing:.01em}
+.blindtest p{margin:0;color:var(--ink-soft);font-size:.92rem;max-width:80ch}
+.blindtest strong{color:var(--ink)}
+details>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;
+  padding:2px 0;user-select:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"\25B8";color:var(--ink-soft);font-size:.8rem;
+  transition:transform .15s ease;flex:none}
+details[open]>summary::before{transform:rotate(90deg)}
+details>summary h2{display:inline}
+details>summary .hint{color:var(--ink-soft);font-size:.78rem;font-weight:400;letter-spacing:.02em}
+details[open]>summary .hint{display:none}
+details>summary:hover::before,details>summary:hover .hint{color:var(--accent)}
+.foldbody{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+#notice{display:none;border-left:3px solid var(--pathogenic);background:var(--card);border-radius:0 9px 9px 0;
+  padding:12px 16px;color:var(--ink)}
+#notice.on{display:block}
+.hidden{display:none}
+.head{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:14px 18px}
+.head .variant{font-family:var(--mono);font-weight:600;font-size:1.35rem;letter-spacing:-.01em}
+.head .meta{color:var(--ink-soft);font-size:.92rem}
+.tag{font-size:.76rem;font-weight:600;letter-spacing:.03em;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--ink-soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:12px}
+.card h2{font-family:var(--display);font-weight:600;font-size:1.05rem;margin:0;letter-spacing:.01em}
+.readout{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.figure{font-size:2.8rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.pill{font-size:.82rem;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:3px 12px;white-space:nowrap}
+.track{position:relative;height:10px;border-radius:5px;background:var(--sunk);border:1px solid var(--line);overflow:hidden}
+.track .zones{position:absolute;inset:0;display:flex;opacity:.35}
+.track .zones i{display:block;height:100%}
+.track .marker{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.track .cut{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink-soft);transform:translateX(-50%)}
+.scale{display:flex;justify-content:space-between;font-size:.74rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.note{margin:0;font-size:.9rem;color:var(--ink-soft)}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-size:.84rem;font-weight:600;color:var(--accent);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸ ";font-size:.8em}
+details[open] summary::before{content:"▾ "}
+details .note{margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child th,tr:last-child td{border-bottom:0}
+th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:600;white-space:nowrap;width:34%}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(46px,1fr));gap:5px}
+.cell{border-radius:8px;padding:7px 2px 6px;text-align:center;font-variant-numeric:tabular-nums;font-size:.72rem;
+  color:#0c1a16;border:1px solid rgba(0,0,0,.06)}
+.cell b{display:block;font-family:var(--mono);font-size:.92rem;font-weight:600}
+.cell.here{outline:2px solid var(--ink);outline-offset:1px}
+.cell .mech{display:block;font-size:.68rem;opacity:.85}
+.legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:.8rem;color:var(--ink-soft)}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+footer{color:var(--ink-soft);font-size:.88rem;display:flex;flex-direction:column;gap:12px;max-width:72ch}
+footer h2{font-family:var(--display);font-size:1rem;color:var(--ink);margin:0}
+#status{font-size:.86rem;color:var(--ink-soft)}
+header.lede{display:flex;flex-direction:row;gap:24px;align-items:center}
+.emblem{width:150px;height:auto;flex:none}
+.titleline{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.affil{font-family:var(--body);font-size:.82rem;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft)}
+
+.em-strand{stroke:var(--accent);stroke-width:3.2;stroke-linecap:round}
+.em-rung{stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;opacity:.55}
+.em-mem rect{fill:var(--ink-soft);opacity:.3}
+.em-flux{stroke:var(--accent);stroke-width:1.4;stroke-dasharray:3 5;opacity:.35}
+.em-pore{fill:var(--accent);opacity:.88}
+.em-pore-r{opacity:.62}
+.em-ion circle{fill:var(--gain)}
+.tagline{font-family:var(--display);font-size:1.05rem;color:var(--ink-soft);margin:.4rem 0 .8rem!important}
+@media (max-width:640px){header.lede{gap:16px;align-items:flex-start}.emblem{width:96px}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>IonVar</strong>
+  <span class="chip" id="status">Loading data…</span>
+</div>
+
+<div class="wrap">
+<header class="lede">
+  <svg class="emblem" viewBox="0 0 164 96" role="img" aria-labelledby="emblemTitle">
+    <title id="emblemTitle">A DNA double helix beside an ion channel set in the membrane, with ions crossing the pore</title>
+    <g class="em-dna" fill="none">
+      <path class="em-rung" d="M17 14h18M13 21h26M17 28h18M17 44h18M13 51h26M17 58h18M18 74h16M14 81h24"/>
+      <path class="em-strand" d="M26 6C40 16 40 26 26 36 12 46 12 56 26 66 40 76 40 82 26 90"/>
+      <path class="em-strand" d="M26 6C12 16 12 26 26 36 40 46 40 56 26 66 12 76 12 82 26 90"/>
+    </g>
+    <path class="em-flux" d="M108 4V92"/>
+    <g class="em-mem"><rect x="56" y="24" width="104" height="8" rx="4"/><rect x="56" y="64" width="104" height="8" rx="4"/></g>
+    <path class="em-pore" d="M92 18Q104 48 92 78L80 78Q92 48 80 18Z"/>
+    <path class="em-pore em-pore-r" d="M124 18Q112 48 124 78L136 78Q124 48 136 18Z"/>
+    <g class="em-ion"><circle cx="108" cy="7" r="4"/><circle cx="108" cy="48" r="4.6"/><circle cx="108" cy="89" r="3.4"/></g>
+  </svg>
+  <div>
+    <div class="titleline"><h1>IonVar</h1><span class="affil">Moldenhauer Lab, Universidad Santo Tomás, Chile</span></div>
+    <p class="tagline">Pathogenicity and functional mechanism of ion-channel missense variants</p>
+    <p>Enter a gene and an amino-acid change. The tool reports the pathogenicity predicted by AlphaMissense for 383 human ion-channel genes and, in the channel families with laboratory-measured variants, the probability of gain or loss of function together with that family's cross-validated accuracy, which a blind test has not confirmed.</p>
+  </div>
+</header>
+
+<section class="blindtest" id="blindtest" hidden>
+  <details>
+    <summary><h2 id="blindtestTitle">The blind test of the gain/loss prediction</h2><span class="hint">read it</span></summary>
+    <div class="foldbody">
+      <p id="blindtestText"></p>
+      <p id="blindtestMore"></p>
+      <p id="blindtestAudit"></p>
+      <p id="blindtestSegunda"></p>
+    </div>
+  </details>
+</section>
+
+<form id="f">
+  <div class="field">
+    <label for="gene">Gene</label>
+    <input id="gene" list="genes" autocomplete="off" placeholder="SCN2A" spellcheck="false">
+    <datalist id="genes"></datalist>
+  </div>
+  <div class="field">
+    <label for="change">Amino-acid change</label>
+    <input id="change" autocomplete="off" placeholder="R1882Q" spellcheck="false">
+  </div>
+  <button id="go" class="go" type="submit" disabled>Look up</button>
+</form>
+
+<p class="examples"><span>Try</span>
+  <button type="button" data-g="SCN2A" data-c="R1882Q">SCN2A R1882Q</button>
+  <button type="button" data-g="CACNA1S" data-c="R528H">CACNA1S R528H</button>
+  <button type="button" data-g="KCNQ2" data-c="R213W">KCNQ2 R213W</button>
+  <button type="button" data-g="GRIN2A" data-c="V506A">GRIN2A V506A</button>
+  <button type="button" data-g="RYR2" data-c="R420W">RYR2 R420W</button>
+</p>
+
+<p id="notice"></p>
+
+<div id="out" class="hidden">
+  <div class="head">
+    <span class="variant" id="vtitle">—</span>
+    <span class="meta" id="vmeta"></span>
+    <span class="tag" id="vfam"></span>
+  </div>
+
+  <div class="cards" style="margin-top:16px">
+    <section class="card">
+      <h2>Pathogenicity</h2>
+      <div class="readout">
+        <span class="figure" id="am">—</span>
+        <span class="pill" id="amclass">—</span>
+      </div>
+      <div>
+        <div class="track" id="amtrack">
+          <div class="zones">
+            <i style="width:34%;background:var(--benign)"></i>
+            <i style="width:22.4%;background:var(--ambiguous)"></i>
+            <i style="width:43.6%;background:var(--pathogenic)"></i>
+          </div>
+          <div class="marker" id="ammark" style="left:0"></div>
+        </div>
+        <div class="scale"><span>0 benign</span><span>0.34</span><span>0.56</span><span>pathogenic 1</span></div>
+      </div>
+      <p class="note" id="amnote"></p>
+    </section>
+
+    <section class="card">
+      <h2>Mechanism</h2>
+      <div class="readout">
+        <span class="figure" id="mech">—</span>
+        <span class="pill" id="mechclass">—</span>
+      </div>
+      <div>
+        <div class="track" id="mechtrack">
+          <div class="zones">
+            <i id="zloss" style="width:50%;background:var(--loss)"></i>
+            <i id="zgain" style="width:50%;background:var(--gain)"></i>
+          </div>
+          <div class="cut" id="mechcut" style="left:50%"></div>
+          <div class="marker" id="mechmark" style="left:0"></div>
+        </div>
+        <div class="scale"><span>loss of function</span><span id="cutlabel">cut-off 50%</span><span>gain of function</span></div>
+      </div>
+      <p class="note" id="mechnote"></p>
+      <p class="note" id="mechsrc"></p>
+      <details id="mechdetail" class="hidden"><summary>How this family was measured</summary><p class="note" id="mechlong"></p></details>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>What this is based on</h2>
+    <table id="evidence"></table>
+  </section>
+
+  <section class="card" style="margin-top:16px" id="topocard">
+    <h2>Where this sits in the protein</h2>
+    <div class="topo">
+      <svg id="topomap" viewBox="0 0 1000 120" role="img" aria-labelledby="topoalt"></svg>
+      <p id="topoalt" class="where"></p>
+      <div class="tlegend" id="topolegend"></div>
+    </div>
+    <p class="where" id="toponote" style="color:var(--ink-soft);font-size:.85rem"></p>
+  </section>
+
+  <section class="card" style="margin-top:16px" id="labscard">
+    <details id="labsdet">
+      <summary><h2>Who has measured variants in this channel</h2><span class="hint">see the map</span></summary>
+      <div class="foldbody">
+        <div class="wmap">
+          <svg id="wmapsvg" viewBox="0 0 360 142" role="img" aria-labelledby="wmapalt"></svg>
+          <p id="wmapalt" class="where" style="font-size:.9rem;margin:8px 2px 0"></p>
+        </div>
+        <div class="labs" id="labslist"></div>
+        <p class="note" style="margin-top:14px">Three things to keep in mind. The affiliation is the one printed on the
+        paper, so it may not be where the person works today, and a senior author is not the same as a laboratory that is
+        still active. PubMed does not mark who the corresponding author was, so this is the last author who signed, which is
+        where the person who led the work usually goes; when their own signature carries no address, the place comes from
+        the nearest co-author who gave one, and may be a different institution. And the coverage follows the literature: a country with
+        many entries publishes more on this channel, which is not the same as doing more of the work. No contact details are
+        shown; each entry links the paper, which carries them.</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2 id="striphead">The 19 substitutions at this position</h2>
+    <div class="strip" id="strip"></div>
+    <p class="legend">
+      <span><span class="swatch" style="background:#8fc9a3"></span>benign</span>
+      <span><span class="swatch" style="background:#e8c88a"></span>ambiguous</span>
+      <span><span class="swatch" style="background:#e59b8c"></span>pathogenic</span>
+      <span>Top number: AlphaMissense pathogenicity. Below it, the gain-of-function score where the gene has one.</span>
+    </p>
+  </section>
+
+  <section class="card" id="reportcard" style="margin-top:16px" hidden>
+    <h2>Report a problem with this result</h2>
+    <p class="legend">If the call shown above looks wrong, or you know a publication that measured this
+      variant, tell the people who maintain this tool. The message opens in your own mail program,
+      already filled in with the variant, what this page showed and the version it came from, so you can
+      read it before sending. Nothing is sent from this page, and nothing about your query is stored here.</p>
+    <textarea id="reporttext" rows="3" placeholder="What looks wrong, and any publication that supports it (PMID or DOI)."></textarea>
+    <div class="reportrow">
+      <a id="reportsend" class="go" href="#">Report this result</a>
+      <button type="button" id="reportcopy">Copy the report instead</button>
+    </div>
+    <p class="legend" id="reportok" hidden></p>
+  </section>
+</div>
+
+<footer>
+  <details>
+  <summary><h2>How the two numbers are made</h2><span class="hint">read it</span></summary>
+  <div class="foldbody">
+  <p>Pathogenicity comes from <a href="https://doi.org/10.1126/science.adg7492">AlphaMissense</a> (Cheng et al., Science 2023), which separates pathogenic from benign well in any gene. The mechanism is predicted by a model of our own, trained on <span id="fN">—</span> variants from <span id="fG">—</span> genes: <span id="fMed">—</span> whose effect was measured in the laboratory (funNCion, SCION, prefeKt and the published literature, read and checked variant by variant) and <span id="fInf">—</span> inferred from the clinical phenotype in ClinVar, in genes where the relationship is established, for example KCNJ11 and ABCC8, where neonatal diabetes is gain of function and hyperinsulinism is loss of function. Those last ones carry less weight in training.</p>
+  <p>The model uses the protein topology in UniProt, the physicochemical properties of the amino-acid change and the log-probabilities of ESM-2; the published gain-of-function rate for the gene is shown separately and does not enter the prediction. There is a model in <span id="fFam">—</span> families, covering <span id="fGenMec">—</span> genes, and in <span id="fPairs">—</span> of them the model is trained by comparing pairs of variants from the same gene, which keeps it from leaning on the gene's average. In <span id="fStruct">—</span> families it also uses 3D-structure features computed on AlphaFold models. The accuracy figures shown on each card are measured by splitting the variants by position: no other variant at the position you asked about was in the training set, which is the situation of anyone looking up a new variant.</p>
+  <p>A prediction is not a diagnosis. In the remaining families the tool gives no mechanism. <span id="fNone"></span> Where there are no published measured variants there is nothing to train on, and a general model trained on the families that do have them was right 59% of the time when a whole family was held out of the test, below the 70% of always answering loss of function. Where the gene does have published measured variants, the card shows what share of them are gain of function, as a separate figure.</p>
+  <p>Data from UniProt, AlphaMissense, PubMed and Europe PMC.</p>
+  </div>
+  </details>
+</footer>
+</div>
+
+<script src="am.js"></script>
+<script src="mech.js"></script>
+<script type="module">
+const AA3={ALA:"A",ARG:"R",ASN:"N",ASP:"D",CYS:"C",GLN:"Q",GLU:"E",GLY:"G",HIS:"H",ILE:"I",
+LEU:"L",LYS:"K",MET:"M",PHE:"F",PRO:"P",SER:"S",THR:"T",TRP:"W",TYR:"Y",VAL:"V"};
+const NAME={Nav:"voltage-gated sodium",Kv:"voltage-gated potassium",Cav:"voltage-gated calcium",GABA:"GABA-A receptor",
+GRIN:"NMDA receptor",Kir:"inward-rectifier potassium (Kir)",CLC:"ClC chloride",RyR:"ryanodine receptor",HCN:"HCN pacemaker",BK:"large-conductance BK",
+K2P:"two-pore potassium (K2P)","Orai/STIM":"Orai and STIM",Best:"bestrophins",Conexina:"connexins",P2X:"P2X receptor",IP3R:"IP3 receptor",TRP:"TRP"};
+let D=null, AM=null, MECH=null, AAI=null;
+let LAST=null;
+// Enlace al trabajo donde se midio la variante. La etiqueta trae el PMID (o "doi:" y el DOI)
+// en su quinto campo, un 1 en el sexto cuando esa fuente es una recopilacion de terceros y un 2
+// cuando es una revision del campo, que habla de la variante pero no la midio.
+// The three published compilations the label set draws on. A row whose source is one of them
+// is listed in that work's data table; the article's own text does not discuss the variant.
+const RECOP={"32801145":"funNCion","35759918":"prefeKt","36877742":"SCION","35037686":"Brunklaus 2022","42546502":"Bosselmann 2026"};
+const linkFuente=e=>{
+  const f=e&&e[4]; if(!f) return null;
+  if(/^[0-9]+$/.test(String(f))) return {url:"https://pubmed.ncbi.nlm.nih.gov/"+f+"/", texto:(e[5]===1&&RECOP[String(f)]?RECOP[String(f)]+" (PubMed "+f+")":"PubMed "+f), comp:e[5]===1, rev:e[5]===2, pre:e[5]===3};
+  const m=String(f).match(/^doi:(10\.[0-9]{4,9}\/[A-Za-z0-9._;()\/:+-]+)$/);
+  if(m) return {url:"https://doi.org/"+m[1], texto:m[1], comp:e[5]===1, rev:e[5]===2, pre:e[5]===3};
+  // a work Europe PMC indexes without a PMID or a DOI, which is how a doctoral thesis is indexed
+  const q=String(f).match(/^epmc:([A-Za-z0-9]+\/[A-Za-z0-9._-]+)$/);
+  if(q) return {url:"https://europepmc.org/article/"+q[1], texto:"Europe PMC "+q[1], comp:e[5]===1, rev:e[5]===2, pre:e[5]===3};
+  return null;
+};
+const htmlFuente=e=>{
+  const l=linkFuente(e); if(!l) return "";
+  return '<a href="'+l.url+'" target="_blank" rel="noopener">'+l.texto+'</a>'+
+    (l.rev?" — a review of the field, not the experiment: the article discusses this variant, but the measurement was made by the work it cites, which this project has not yet read."
+          :l.comp?" — a published compilation of functional data, which lists this variant in its data table. Its article does not describe this variant: the original experiment is cited in that compilation's own supplement, which this project could not obtain."
+          :l.pre?" — a preprint or a doctoral thesis, which reports the measurement itself but has not been peer reviewed. The label rests on it and the page says so."
+          :"");
+};
+// The topology map. 'topo' carries, per gene, the residue ranges UniProt annotates; nothing is
+// interpolated, and a gene without annotation gets no drawing, only a line saying so.
+const TOPO_ORDEN=["cyto","extra","intramem","tm","vsensor","porehelix","selectivity"];
+const TOPO_NOMBRE={cyto:"cytoplasmic side",extra:"extracellular side",intramem:"intramembrane",
+  tm:"transmembrane helix",vsensor:"voltage sensor",porehelix:"pore helix",selectivity:"selectivity filter"};
+const TOPO_COLOR={cyto:"#9fb3b8",extra:"#c9d6d8",intramem:"#7f9aa1",tm:"#115c73",
+  vsensor:"#b0502c",porehelix:"#5b4a8a",selectivity:"#2d7a52"};
+// --- mapa mundial de quien midio las variantes del canal ---
+// labs.json se pide una sola vez, y solo cuando alguien abre la tarjeta.
+let LABS=null, LABSGEN="", LABSCARGA=null;
+const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CONT={"North America":"North America","South America":"South America",Europe:"Europe",Asia:"Asia",Africa:"Africa",Oceania:"Oceania"};
+const pedirLabs=()=>LABSCARGA||(LABSCARGA=fetch("labs.json").then(r=>r.json()).then(j=>LABS=j).catch(()=>LABS=null));
+const enlaceTrabajo=(pmid,doi)=>doi?'<a href="https://doi.org/'+esc(doi)+'" target="_blank" rel="noopener">the paper</a>'
+  :pmid?'<a href="https://pubmed.ncbi.nlm.nih.gov/'+esc(pmid)+'/" target="_blank" rel="noopener">the paper</a>':"";
+const dibujarLabs=async(g)=>{
+  const card=$("labscard"), det=$("labsdet");
+  if(!card) return;
+  LABSGEN=g;
+  if(!det.open) return;                      // se dibuja al abrirla
+  await pedirLabs();
+  const svg=$("wmapsvg"), alt=$("wmapalt"), lista=$("labslist");
+  const filas=(LABS&&LABS.genes&&LABS.genes[g])||[];
+  if(!filas.length){
+    svg.innerHTML=""; svg.style.display="none";
+    alt.textContent="No paper of our own that measured a variant in "+g+" is in the set, so there is nothing to place on the map.";
+    lista.innerHTML=""; return;
+  }
+  svg.style.display="";
+  // por pais, para el dibujo
+  const porPais={};
+  filas.forEach(f=>{(porPais[f[3]]=porPais[f[3]]||[]).push(f);});
+  const paises=Object.keys(porPais).sort((a,b)=>porPais[b].length-porPais[a].length||a.localeCompare(b));
+  const maxN=Math.max.apply(null,paises.map(p=>porPais[p].length));
+  let r='<path class="land" d="'+(LABS.mundo||"")+'"/>';
+  paises.forEach(p=>{
+    const c=(LABS.paises||{})[p]; if(!c) return;
+    const x=(c[2]+180).toFixed(1), y=(84-c[1]).toFixed(1);
+    const rad=(2.2+3.6*Math.sqrt(porPais[p].length/maxN)).toFixed(1);
+    r+='<circle class="mk" data-pais="'+esc(p)+'" cx="'+x+'" cy="'+y+'" r="'+rad+'"><title>'+
+       esc(p)+": "+porPais[p].length+(porPais[p].length===1?" senior author":" senior authors")+"</title></circle>";
+  });
+  svg.innerHTML=r;
+  const nAut=filas.length, nPaises=paises.length;
+  alt.innerHTML="Equirectangular world map. "+nAut+(nAut===1?" senior author":" senior authors")+" in "+
+    nPaises+(nPaises===1?" country":" countries")+" published the measurements of "+esc(g)+
+    " variants used here; each circle is a country, and its size is how many of them are there.";
+  // la lista, por pais y ciudad
+  let h="";
+  paises.forEach(p=>{
+    const fs=porPais[p], cont=((LABS.paises||{})[p]||["",0,0])[0];
+    const nEt=fs.reduce((a,f)=>a+f[4],0);
+    h+='<p class="pais" id="lab-'+esc(p).replace(/\W/g,"_")+'">'+esc(p)+' <span>'+esc(CONT[cont]||cont)+
+       " · "+fs.length+(fs.length===1?" senior author":" senior authors")+" · "+nEt+
+       (nEt===1?" measured variant":" measured variants")+"</span></p>";
+    const ciudades={};
+    fs.forEach(f=>{(ciudades[f[2]||""]=ciudades[f[2]||""]||[]).push(f);});
+    Object.keys(ciudades).sort((a,b)=>ciudades[b].reduce((x,f)=>x+f[4],0)-ciudades[a].reduce((x,f)=>x+f[4],0)||a.localeCompare(b))
+    .forEach(ci=>{
+      const cf=ciudades[ci];
+      h+='<p class="ciudad">'+(ci?esc(ci):"city not stated in the affiliation")+"</p>";
+      const uno=f=>"<li><b>"+esc(f[0])+"</b> — <em>"+esc(f[1]||"affiliation as printed on the paper")+
+        (ci?", "+esc(ci):"")+"</em><br><em>"+f[4]+(f[4]===1?" measured variant":" measured variants")+" of "+esc(g)+
+        " · most recent work "+esc(f[5])+" · "+enlaceTrabajo(f[6],f[7])+"</em></li>";
+      const top=cf.filter(f=>f[8]), resto=cf.filter(f=>!f[8]);
+      h+="<ul>"+top.map(uno).join("")+"</ul>";
+      if(resto.length) h+="<details><summary>see all "+cf.length+" in "+(ci?esc(ci):"this country")+
+        "</summary><ul>"+resto.map(uno).join("")+"</ul></details>";
+    });
+  });
+  lista.innerHTML=h;
+  svg.querySelectorAll(".mk").forEach(e=>e.addEventListener("click",()=>{
+    const t=$("lab-"+e.getAttribute("data-pais").replace(/\W/g,"_"));
+    svg.querySelectorAll(".mk").forEach(o=>o.classList.remove("on"));
+    e.classList.add("on");
+    if(t) t.scrollIntoView({behavior:"smooth",block:"center"});
+  }));
+};
+// al abrir la tarjeta por primera vez hay que dibujar lo que ya se consulto
+{const d=document.getElementById("labsdet");
+ if(d) d.addEventListener("toggle",()=>{ if(d.open&&LABSGEN) dibujarLabs(LABSGEN); });}
+const dibujarTopo=(g,G,pos)=>{
+  const T=(D.topo||{})[g], svg=$("topomap"), alt=$("topoalt"), leg=$("topolegend"), note=$("toponote");
+  const L=G.L||0;
+  if(!T||!L){
+    svg.innerHTML=""; svg.style.display="none"; leg.innerHTML="";
+    alt.innerHTML="UniProt annotates no topology for "+g+", so there is nothing to draw here. The model still "+
+      "uses its other features for this gene.";
+    note.textContent=""; return;
+  }
+  svg.style.display="block";
+  const W=1000, x=p=>8+(p-1)*(W-16)/L, yb=58, hb=26;
+  let r='<rect x="8" y="'+yb+'" width="'+(W-16)+'" height="'+hb+'" rx="4" fill="var(--sunk)" stroke="var(--line)"/>';
+  const vistas=[];
+  for(const k of TOPO_ORDEN){
+    const tramos=T[k]; if(!tramos||!tramos.length) continue;
+    vistas.push(k);
+    const alto=(k==="cyto"||k==="extra")?10:hb, y=(k==="cyto"||k==="extra")?yb+8:yb;
+    for(const [a,b] of tramos){
+      const w=Math.max(1.2,x(b+1)-x(a));
+      r+='<rect x="'+x(a).toFixed(1)+'" y="'+y+'" width="'+w.toFixed(1)+'" height="'+alto+'" fill="'+TOPO_COLOR[k]+'" opacity="'+((k==="cyto"||k==="extra")?.55:.95)+'"><title>'+TOPO_NOMBRE[k]+" "+a+"–"+b+'</title></rect>';
+    }
+  }
+  // ticks every 500 residues, and the ends
+  for(let t=500;t<L;t+=500){ if(L-t<L*0.045) continue; r+='<line x1="'+x(t).toFixed(1)+'" y1="'+(yb+hb)+'" x2="'+x(t).toFixed(1)+'" y2="'+(yb+hb+5)+'" stroke="var(--line)"/><text x="'+x(t).toFixed(1)+'" y="'+(yb+hb+18)+'" font-size="13" fill="var(--ink-soft)" text-anchor="middle">'+t+'</text>';
+  }
+  r+='<text x="8" y="'+(yb+hb+18)+'" font-size="13" fill="var(--ink-soft)">1</text>'+
+     '<text x="'+(W-8)+'" y="'+(yb+hb+18)+'" font-size="13" fill="var(--ink-soft)" text-anchor="end">'+L.toLocaleString("en-US")+'</text>';
+  // the queried position
+  if(pos>=1&&pos<=L){
+    const px=x(pos);
+    r+='<line x1="'+px.toFixed(1)+'" y1="'+(yb-14)+'" x2="'+px.toFixed(1)+'" y2="'+(yb+hb+2)+'" stroke="var(--ink)" stroke-width="2"/>'+
+       '<polygon points="'+(px-5).toFixed(1)+','+(yb-14)+' '+(px+5).toFixed(1)+','+(yb-14)+' '+px.toFixed(1)+','+(yb-5)+'" fill="var(--ink)"/>'+
+       '<text x="'+Math.min(W-8,Math.max(8,px)).toFixed(1)+'" y="'+(yb-20)+'" font-size="15" font-weight="600" fill="var(--ink)" text-anchor="'+(px>W-90?"end":px<90?"start":"middle")+'">'+pos+'</text>';
+  }
+  svg.innerHTML=r;
+  leg.innerHTML=vistas.map(k=>'<span><i style="background:'+TOPO_COLOR[k]+'"></i>'+TOPO_NOMBRE[k]+"</span>").join("");
+  // which region the position falls in: the most specific one that contains it
+  const dentro=k=>(T[k]||[]).some(([a,b])=>pos>=a&&pos<=b);
+  const especifico=["selectivity","porehelix","vsensor","tm","intramem","cyto","extra"].filter(dentro);
+  const donde=especifico.length?especifico.map(k=>TOPO_NOMBRE[k]).join(", also annotated as "):null;
+  alt.innerHTML=donde
+    ? "Position <b>"+pos+"</b> of "+g+" falls in the <b>"+donde+"</b>."
+    : "Position <b>"+pos+"</b> of "+g+" falls outside every region UniProt annotates for this protein.";
+  note.innerHTML="Drawn from the UniProt topology of "+'<a href="https://www.uniprot.org/uniprotkb/'+G.acc+
+    '/entry" target="_blank" rel="noopener">'+G.acc+"</a>, the same annotation the model uses as features, on the "+
+    "canonical isoform. Regions UniProt does not annotate are left blank rather than guessed.";
+};
+const bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+const $=i=>document.getElementById(i);
+
+function warn(t){const a=$("notice");a.textContent=t;a.classList.toggle("on",!!t);if(t)$("out").classList.add("hidden");}
+
+async function load(){
+  try{
+    D=await fetch("index.json").then(r=>r.json());
+    AM=bytes(window.AM_B64); MECH=bytes(window.MECH_B64);
+    window.AM_B64=null; window.MECH_B64=null;
+    AAI={}; D.aa.forEach((c,i)=>AAI[c]=i);
+    const dl=$("genes");
+    Object.keys(D.genes).sort().forEach(g=>{const o=document.createElement("option");o.value=g;dl.appendChild(o);});
+    const nf=Object.values(D.genes).filter(v=>"mech_off" in v).length;
+    $("status").textContent=Object.keys(D.genes).length+" channels · "+nf+" with a mechanism model";
+    foot(nf); blindtest();
+    $("go").disabled=false;
+  }catch(e){ $("status").textContent="The page could not load its data."; }
+}
+
+// The blind-test warning is filled from index.json too: its numbers are the measured ones.
+function blindtest(){
+  const c=D.ciega; if(!c) return;
+  const pct=v=>Math.round(v*100)+"%";
+  const fams=Object.keys(c.por_familia||{}).filter(f=>c.por_familia[f].n>=5)
+    .sort((a,b)=>c.por_familia[b].n-c.por_familia[a].n)
+    .map(f=>(NAME[f]||f)+" "+c.por_familia[f].aciertos+" of "+c.por_familia[f].n);
+  $("blindtestText").innerHTML="On "+c.fecha+" this tool was tested once on "+c.selladas+
+    " variants sealed away before the models were measured and trained, of which "+c.n+
+    " fall in the families served here. Read out of the grid this page serves, with this page's own cut-off, it called <strong>"+
+    c.aciertos+" of those "+c.n+" correctly ("+pct(c.exactitud)+", 95% interval "+pct(c.ic95[0])+" to "+pct(c.ic95[1])+
+    ", AUC "+c.auc.toFixed(2)+")</strong>: at or below chance, and far from the 0.68 to 0.74 that cross-validation by position measures for the same families"+
+    (fams.length?" ("+fams.join("; ")+")":"")+".";
+  $("blindtestMore").innerHTML="The test was run once and is published as it came out: nothing was retuned after seeing it. "+
+    "The reading path was checked against the 4,491 training labels, which it scores at 84% and AUC 0.94, so the fault is not in the test. "+
+    "Two things qualify the figure and neither rescues it: 8 of the "+c.n+
+    " are laboratory constructs rather than patient variants, and dropping them leaves 12 of 28 with AUC 0.45; and the literature sweep that produced these labels disagrees on the direction of 32 of 51 labels already published here, so part of the gap may be label noise. "+
+    "<strong>Until this is understood, read every accuracy figure below as cross-validated and not confirmed by a blind test.</strong> "+
+    "The pathogenicity side is AlphaMissense and is not affected by this.";
+  const a=c.auditoria;
+  if(a){
+    $("blindtestAudit").innerHTML="Those "+c.n+" labels were then audited: each paper was read again by a reviewer who had not seen the tool's answers, and every verdict is backed by a quoted sentence. <strong>Half the set did not survive that reading.</strong> Only "+
+      a.con_direccion+" of the "+a.leidos+" papers report a direction for the variant they were cited for; "+
+      a.sin_respaldo+" do not (they do not measure that variant, report no effect, report a mixed effect, or could not be read). On the "+
+      a.con_direccion+" that do, the label agrees with the paper in "+a.etiqueta_respaldada+
+      ", so the labelling convention is sound, and this tool calls <strong>"+a.modelo_contra_articulo.aciertos+" of "+a.modelo_contra_articulo.n+
+      " correctly, AUC "+a.modelo_contra_articulo.auc.toFixed(2)+"</strong> — a figure that is compatible with the cross-validated accuracy and just as compatible with chance. "+
+      "So the honest state is neither that the tool failed a blind test nor that it passed one: <strong>there is not yet a blind test large enough to decide</strong>, and labels drawn from the literature by the same pipeline that built the training data were half unusable when read one by one. Both numbers above are kept here, the first one included, because the first is what the pre-registered test gave.";
+  }
+  const c2=D.ciega2;
+  if(c2){
+    const pc=v=>Math.round(v*100)+"%";
+    const f2=Object.keys(c2.por_familia||{}).sort((a,b)=>c2.por_familia[b].n-c2.por_familia[a].n)
+      .map(f=>(NAME[f]||f)+" "+c2.por_familia[f].aciertos+" of "+c2.por_familia[f].n);
+    $("blindtestSegunda").innerHTML="<strong>A second blind test, "+c2.fecha+".</strong> A new set was "+
+      "sealed before any prediction was looked at, under a protocol written beforehand: the paper had to be one this project "+
+      "had never used, the position absent from the training set, the measurement the paper's own, and the direction declared "+
+      "in a quotable sentence. That left "+c2.selladas+" variants from "+c2.trabajos.length+" papers, "+c2.n+
+      " of them in families served here"+(f2.length?" ("+f2.join("; ")+")":"")+". The tool called <strong>"+
+      c2.aciertos+" of "+c2.n+" correctly ("+pc(c2.exactitud)+", 95% interval "+pc(c2.ic95[0])+" to "+pc(c2.ic95[1])+
+      ", AUC "+c2.auc.toFixed(2)+")</strong>: "+c2.ganancia.aciertos+" of "+c2.ganancia.n+" gains and "+
+      c2.perdida.aciertos+" of "+c2.perdida.n+" losses. It was run once and is published as it came out. "+
+      "With "+c2.n+" variants the interval covers both chance and the cross-validated figures, so this test settles nothing either. "+
+      "The set is sealed in datos/externo_ciego_v58.csv with its SHA-256, so anyone can check it was fixed before the test.";
+  }
+  $("blindtest").hidden=false;
+}
+
+// The footer is filled from index.json, so that it cannot drift from what the page serves.
+function foot(nf){
+  const th=n=>n.toLocaleString("en-US");
+  const put=(i,v)=>{const e=$(i);if(e)e.textContent=v;};
+  put("fN",th(D.n_etiquetas)); put("fG",th(D.n_genes_etiquetas));
+  put("fMed",th(D.n_medidas)); put("fInf",th(D.n_inferidas));
+  put("fFam",Object.keys(D.rendimiento).length);
+  put("fGenMec",th(D.n_genes_mecanismo!=null?D.n_genes_mecanismo:nf));
+  put("fPairs",(D.familias_pares||[]).length);
+  put("fStruct",Object.values(D.rendimiento).filter(r=>r.estructura_3d).length);
+  const ns=D.no_servidas||{};
+  const card=f=>(NAME[f]||f)+" ("+ns[f].n+" variants, AUC "+ns[f].AUC_dentro_gen.toFixed(2)+")";
+  const order=Object.keys(ns).sort((a,b)=>ns[b].AUC_dentro_gen-ns[a].AUC_dentro_gen);
+  const weak=order.filter(f=>!ns[f].motivo), other=order.filter(f=>ns[f].motivo);
+  let txt="";
+  if(weak.length) txt+="These have measured variants, but their model does not reach the quality bar this tool sets itself, a within-gene AUC of 0.60 and 55% balanced accuracy: "+weak.map(card).join("; ")+". ";
+  if(other.length) txt+="In "+other.map(card).join("; ")+" the model measures well, but its scores pile up too close to the cut-off to be served without calibrating them first.";
+  put("fNone", txt);
+}
+
+function parse(txt){
+  let s=txt.trim().replace(/^p\./i,"").replace(/[()]/g,"").toUpperCase();
+  let m=s.match(/^([A-Z]{3})(\d+)([A-Z]{3})$/);
+  if(m && AA3[m[1]] && AA3[m[3]]) return {a1:AA3[m[1]],pos:+m[2],a2:AA3[m[3]]};
+  m=s.match(/^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY])$/);
+  if(m) return {a1:m[1],pos:+m[2],a2:m[3]};
+  return null;
+}
+const amOf=(g,p,a)=>{const G=D.genes[g];if(G.am_off<0)return null;const v=AM[G.am_off+(p-1)*20+AAI[a]];return v?(v-1)/254:null;};
+const mechOf=(g,p,a)=>{const G=D.genes[g];if(!("mech_off" in G))return null;const v=MECH[G.mech_off+(p-1)*20+AAI[a]];return v?(v-1)/254:null;};
+const amColour=s=>s==null?"var(--line)":s<0.34?"#8fc9a3":s<0.564?"#e8c88a":"#e59b8c";
+const amClass=s=>s<0.34?["Benign","var(--benign)"]:s<0.564?["Ambiguous","var(--ambiguous)"]:["Pathogenic","var(--pathogenic)"];
+
+function lookup(){
+  warn("");
+  const g=$("gene").value.trim().toUpperCase();
+  if(!D.genes[g]){warn("No data for "+(g||"that gene")+". The list covers 384 human ion channels; try the official symbol, for example SCN2A.");return;}
+  const c=parse($("change").value);
+  if(!c){warn("Could not read that change. Write it as R1882Q or as Arg1882Gln.");return;}
+  const G=D.genes[g], seq=D.seqs[g];
+  if(c.pos<1||c.pos>G.L){warn(g+" is "+G.L+" amino acids long, so position "+c.pos+" does not exist.");return;}
+  if(seq && seq[c.pos-1]!==c.a1){warn("At position "+c.pos+" of "+g+" the reference amino acid is "+seq[c.pos-1]+", not "+c.a1+". Check the numbering: it may come from another isoform.");return;}
+  if(c.a1===c.a2){warn("The change leaves the amino acid unaltered.");return;}
+
+  const fam=G.familia_mec;
+  $("vtitle").textContent=g+" "+c.a1+c.pos+c.a2;
+  $("vmeta").textContent=G.acc+" · "+G.L.toLocaleString("en-US")+" amino acids";
+  $("vfam").textContent=(NAME[G.fam]||G.fam||"other")+(fam?" · mechanism model":" · no mechanism model");
+
+  // pathogenicity
+  const s=amOf(g,c.pos,c.a2);
+  if(s==null){
+    $("am").textContent="no data"; $("ammark").style.display="none";
+    $("amclass").textContent="—"; $("amclass").style.color="var(--ink-soft)";
+    $("amnote").textContent="AlphaMissense publishes no score for this substitution.";
+  }else{
+    const [label,col]=amClass(s);
+    $("am").textContent=s.toFixed(3);
+    $("ammark").style.display="block"; $("ammark").style.left=(s*100).toFixed(1)+"%";
+    $("amclass").textContent=label; $("amclass").style.color=col;
+    $("amnote").textContent="AlphaMissense, from 0 (benign) to 1 (pathogenic), with its published cut-offs at 0.34 and 0.564. In our within-gene comparison it reached an AUC of 0.960 over 11,958 ClinVar variants in ion channels.";
+  }
+
+  // mechanism
+  const measured=(D.etiquetas[g]||[]);
+  const here=measured.find(e=>e[0]===c.pos&&e[1]===c.a1&&e[2]===c.a2);
+  const atPos=measured.filter(e=>e[0]===c.pos);
+  const p=fam?mechOf(g,c.pos,c.a2):null;
+  const det=$("mechdetail");
+  const src=$("mechsrc");
+  src.innerHTML = here ? (htmlFuente(here)
+      ? ((linkFuente(here).comp||linkFuente(here).rev) ? "Measurement taken from: " : here[6]!==0 ? (linkFuente(here).pre?"Measured in, not peer reviewed: ":"Measured in: ") : "Reported in: ")+htmlFuente(here)
+      : "The publication behind this label was not recorded; it is listed in the project's source table.") : "";
+  if(here){
+    // the variant has been measured in the laboratory: the measurement is the answer, not the model
+    const col=here[3]?"var(--gain)":"var(--loss)";
+    const lab=here[6]!==0;
+    $("mech").textContent=here[3]?"Gain":"Loss";
+    $("mech").style.fontSize="2.1rem";
+    $("mechclass").textContent=lab?"Measured, not predicted":"Inferred from the phenotype, not predicted";
+    $("mechclass").style.color=col;
+    if(p==null){
+      $("mechmark").style.display="none";
+      $("mechnote").textContent=lab
+        ? "This variant's effect was measured in the laboratory and read from the publication. The model is not used here."
+        : "This variant's effect was not measured: it was inferred from the clinical phenotype of the people carrying it, in a gene where that relationship is established. The model is not used here.";
+      det.classList.add("hidden");
+    }else{
+      const u=D.umbral[fam];
+      $("mechmark").style.display="block"; $("mechmark").style.left=(p*100).toFixed(1)+"%";
+      $("mechcut").style.left=(u*100).toFixed(1)+"%";
+      $("zloss").style.width=(u*100).toFixed(1)+"%"; $("zgain").style.width=(100-u*100).toFixed(1)+"%";
+      $("cutlabel").textContent="cut-off "+(u*100).toFixed(0)+"%";
+      const agrees=(p>=u)===!!here[3];
+      $("mechnote").textContent=(lab
+        ? "This variant's effect was measured in the laboratory, so the measurement is the answer. "
+        : "This variant's effect was inferred from the clinical phenotype of its carriers, not measured, and that label is what the tool goes by here. ")+
+        "The mark on the scale is what the model says, "+
+        (p*100).toFixed(0)+"% toward gain, which "+(agrees?"agrees with the label":"disagrees with the label")+
+        ". It is shown for comparison only: this variant is in the model's training set, so its score here is not a test of anything, and the family's accuracy figures do not apply to it.";
+      det.classList.add("hidden");
+    }
+  }else if(p==null){
+    $("mech").style.fontSize="2.1rem";
+    $("mech").textContent="no call"; $("mechmark").style.display="none";
+    $("mechclass").textContent="—"; $("mechclass").style.color="var(--ink-soft)";
+    $("zloss").style.width="50%"; $("zgain").style.width="50%";
+    $("mechnote").textContent=fam
+      ? "The mechanism estimate for this channel could not be loaded."
+      : "This tool gives no mechanism in this family. We tested a general model trained on the families that do have measured variants, and when a whole family was held out of the test it was right 59% of the time, below the 70% of always answering loss of function. In a family with no data of its own it adds nothing, and a figure that looks like a prediction would be worse than none.";
+    det.classList.add("hidden");
+  }else{
+    const u=D.umbral[fam], r=D.rendimiento[fam];
+    const gain=p>=u, col=gain?"var(--gain)":"var(--loss)";
+    $("mech").style.fontSize="";
+    $("mech").textContent=(p*100).toFixed(0)+"%";
+    $("mechmark").style.display="block"; $("mechmark").style.left=(p*100).toFixed(1)+"%";
+    $("mechcut").style.left=(u*100).toFixed(1)+"%";
+    $("zloss").style.width=(u*100).toFixed(1)+"%"; $("zgain").style.width=(100-u*100).toFixed(1)+"%";
+    $("cutlabel").textContent="cut-off "+(u*100).toFixed(0)+"%";
+    $("mechclass").textContent=gain?"Gain of function":"Loss of function";
+    $("mechclass").style.color=col;
+    $("mechnote").textContent="Gain-of-function score for the "+(NAME[fam]||fam)+" family, rescaled so that the cut-off falls at "+
+      (u*100).toFixed(0)+"%. With that cut-off the model is right "+(r.BA*100).toFixed(0)+"% of the time, averaging the two kinds of variant (±"+
+      (r.BA_sd*100).toFixed(0)+"), over "+r.n+" measured variants.";
+    $("mechlong").textContent="The cut-off is the one that best balances the two errors"+
+      (r.th_modelo!=null?", and on the unrescaled score it is "+r.th_modelo.toFixed(3):"")+
+      ". It is chosen on one half of the variants and evaluated on the other. Comparing variants within one gene, which is the case of this query, the AUC is "+
+      r.AUC_dentro_gen.toFixed(3)+", and depending on how the sample is split it runs from "+r.AUC_min.toFixed(3)+" to "+r.AUC_max.toFixed(3)+". "+
+      (r.AUC_por_variante!=null
+        ? "That measurement splits the variants by position: no other variant at the position you asked about was in the training set, which is the situation of this query. Counting the same position in training and in testing, the AUC came out at "+
+          r.AUC_por_variante.toFixed(3)+", "+
+          (r.fuga_por_posicion>0.0005 ? r.fuga_por_posicion.toFixed(3)+" higher, because the model could memorise the position. " : "the same figure. ")
+        : "")+
+      (r.estructura_3d ? "In this family the model also uses nine 3D-structure features computed on the protein's AlphaFold model: how buried and how tightly packed the position is, its depth in the membrane, and its distance to the selectivity filter, the pore helix, the voltage sensor and the gate. " : "")+
+      (r.AUC>r.AUC_dentro_gen+0.002
+        ? "Mixing different genes the AUC rises to "+r.AUC.toFixed(3)+", but that figure is optimistic because it rewards guessing which gene a variant comes from. "
+        : "The whole measurement is within a single gene, because this family has measured variants in only one. ")+
+      (r.AUC_particiones_nuevas!=null
+        ? "This family's configuration (which language model, and how it is trained) was chosen on those same splits, so the figure above is somewhat inflated: repeating the measurement on fresh splits, which were not used to choose, the AUC is "+
+          r.AUC_particiones_nuevas.toFixed(3)+
+          (r.inflacion>0.0005 ? ", that is "+r.inflacion.toFixed(3)+" lower." :
+           (r.inflacion<-0.0005 ? ", that is "+Math.abs(r.inflacion).toFixed(3)+" higher." : ", the same."))
+        : "")+
+      (r.inflacion_anidada!=null
+        ? " Choosing that configuration on this same data costs more than choosing the splits: redoing the whole choice inside each fold of a nested protocol, so that the configuration is never picked on the rows it is then judged on, the AUC is "+
+          r.AUC_anidado.toFixed(3)+
+          (r.inflacion_anidada>0.0005 ? ", that is "+r.inflacion_anidada.toFixed(3)+" lower than the "+r.AUC_sin_anidar.toFixed(3)+" of the deployed configuration on the same "+r.n_anidado+" rows." :
+           (r.inflacion_anidada<-0.0005 ? ", slightly higher than the "+r.AUC_sin_anidar.toFixed(3)+" of the deployed configuration on the same "+r.n_anidado+" rows, so the choice costs nothing here." : ", the same."))
+        : "")+
+      (D.ciega ? " None of this was confirmed by a blind test: on "+D.ciega.n+
+        " variants sealed before training, the tool called "+D.ciega.aciertos+
+        " correctly (AUC "+D.ciega.auc.toFixed(2)+"), as the notice at the top of the page explains." : "");
+    det.classList.remove("hidden");
+  }
+
+  // evidence
+  const rows=[["Protein",g+" · "+G.acc+" · "+G.L.toLocaleString("en-US")+" amino acids"],
+    ["Reference sequence",'<a href="https://www.uniprot.org/uniprotkb/'+G.acc+'/entry" target="_blank" rel="noopener">UniProt '+G.acc+
+      "</a>, canonical isoform "+G.acc+"-1, "+G.L.toLocaleString("en-US")+" amino acids. Every position on this page, in the label set and in the model, is numbered on this sequence: a variant numbered on another isoform will not line up."],
+    ["RefSeq transcript", G.nm
+      ? '<a href="https://www.ncbi.nlm.nih.gov/nuccore/'+G.nm+'" target="_blank" rel="noopener">'+G.nm+"</a>"+
+        (G.np?' · <a href="https://www.ncbi.nlm.nih.gov/protein/'+G.np+'" target="_blank" rel="noopener">'+G.np+"</a>":"")+
+        " · MANE Select, the transcript clinical reports use. "+
+        (G.mane_ok
+          ? "It codes the same sequence this page numbers positions on, so a variant written on this transcript lines up here."
+          : "<b>Careful:</b> it codes isoform "+(G.mane_iso||"another isoform")+", not the canonical one used here, so a position"+
+            " taken from a report written on "+G.nm+" may not be the same residue on this page.")
+      : "no MANE Select transcript recorded in UniProt for this protein"],
+    ["Family",fam?(NAME[fam]||fam)+", with a model of its own"
+      :(NAME[G.fam]||G.fam||"other")+", with no mechanism model"+(measured.length?" for this gene":" because it has no published measured variants")],
+    ["Measured variants in this gene",measured.length?String(measured.length):"none"]];
+  if(G.tasa_gof!=null) rows.push(["Gain of function in the literature on this gene",
+    (G.tasa_gof*100).toFixed(0)+"% of its "+G.n_etiquetas+" measured variants. This figure is shown separately: the prediction above does not use it."]);
+  if(here) rows.push(["This variant",(here[6]!==0?(linkFuente(here)&&(linkFuente(here).comp||linkFuente(here).rev)?"measured in the literature, taken from another publication: ":"already measured in the literature: "):"inferred from the clinical phenotype: ")+(here[3]?"gain of function":"loss of function")+
+    (htmlFuente(here)?" · "+htmlFuente(here):" · no publication recorded for this label")]);
+  else if(atPos.length) rows.push(["This position",atPos.length+" change(s) measured here: "+
+    atPos.map(e=>e[1]+c.pos+e[2]+" "+(e[3]?"GOF":"LOF")+(linkFuente(e)?' (<a href="'+linkFuente(e).url+'" target="_blank" rel="noopener">'+linkFuente(e).texto+"</a>)":"")).join(", ")]);
+  $("evidence").innerHTML="<tbody>"+rows.map(([a,b])=>"<tr><th>"+a+"</th><td>"+b+"</td></tr>").join("")+"</tbody>";
+
+  // topology map: the protein end to end, with the queried position marked
+  dibujarTopo(g,G,c.pos);
+  dibujarLabs(g);
+
+  // the 19 substitutions
+  $("striphead").textContent="The 19 substitutions of "+c.a1+c.pos+" in "+g;
+  $("strip").innerHTML=D.aa.filter(a=>a!==c.a1).map(a=>{
+    const sa=amOf(g,c.pos,a), pa=fam?mechOf(g,c.pos,a):null;
+    return '<div class="cell'+(a===c.a2?" here":"")+'" style="background:'+amColour(sa)+'" title="'+c.a1+c.pos+a+'"><b>'+a+'</b>'+
+      (sa==null?"—":sa.toFixed(2).slice(1))+(pa==null?"":'<span class="mech">'+(pa*100).toFixed(0)+'%</span>')+'</div>';
+  }).join("");
+
+  LAST={gene:g, var:c.a1+c.pos+c.a2, fam:fam||G.fam||"", am:(s==null?null:s),
+        mech:(p==null?null:p), medida:!!here, etiqueta:(here?(here[3]?"gain":"loss"):null),
+        lab:(here?here[6]!==0:null)};
+  prepararReporte();
+
+  $("out").classList.remove("hidden");
+  location.hash=g+"-"+c.a1+c.pos+c.a2;
+}
+
+// El reporte: arma el texto con lo que la pagina mostro y lo abre en el programa de correo
+// del propio usuario. La pagina no envia nada por su cuenta y no guarda la consulta.
+function textoReporte(){
+  if(!LAST) return "";
+  const R=D.reporte||{}, nl="\n";
+  const l=[];
+  l.push("Variant: "+LAST.gene+" "+LAST.var);
+  l.push("Pathogenicity shown (AlphaMissense): "+(LAST.am==null?"no data":LAST.am.toFixed(3)));
+  if(LAST.medida){
+    l.push("Mechanism shown: "+(LAST.etiqueta==="gain"?"gain of function":"loss of function")+
+      (LAST.lab?" (measured in the laboratory, read from the publication)":" (inferred from the clinical phenotype)"));
+    if(LAST.mech!=null) l.push("Model score for the same variant: "+(LAST.mech*100).toFixed(0)+"% toward gain");
+  }else{
+    l.push("Mechanism shown: "+(LAST.mech==null?"no call":(LAST.mech*100).toFixed(0)+"% toward gain of function"+
+      (D.umbral&&D.umbral[LAST.fam]!=null?", cut-off "+(D.umbral[LAST.fam]*100).toFixed(0)+"%":"")));
+  }
+  l.push("Family: "+(NAME[LAST.fam]||LAST.fam||"not served"));
+  l.push("Label set: "+(D.n_etiquetas||"?")+" variants, version "+(D.version||"?"));
+  l.push("Page: "+location.href);
+  l.push("Date: "+new Date().toISOString().slice(0,10));
+  l.push("");
+  l.push("What looks wrong:");
+  l.push(($("reporttext").value||"").trim()||"(write it here)");
+  return l.join(nl);
+}
+function prepararReporte(){
+  const R=D.reporte||{};
+  const card=$("reportcard"); if(!card) return;
+  if(!R.correo){ card.hidden=true; return; }
+  card.hidden=false;
+  const a=$("reportsend");
+  const act=()=>{
+    const asunto=(R.asunto||"IonVar: a result to check")+" - "+LAST.gene+" "+LAST.var;
+    a.href="mailto:"+R.correo+"?subject="+encodeURIComponent(asunto)+"&body="+encodeURIComponent(textoReporte());
+  };
+  act();
+  $("reporttext").oninput=act;
+  a.onclick=()=>{ act(); $("reportok").hidden=false;
+    $("reportok").textContent="The report opens in your mail program, addressed to "+R.correo+
+      ". If nothing opened, use the copy button and send it by hand."; };
+  $("reportcopy").onclick=async()=>{
+    const t=textoReporte();
+    try{ await navigator.clipboard.writeText(t); $("reportok").textContent="Report copied. Send it to "+R.correo+"."; }
+    catch(e){ $("reportok").textContent="Could not copy it here. The report is:\n\n"+t; }
+    $("reportok").hidden=false; $("reportok").style.whiteSpace="pre-wrap";
+  };
+}
+
+$("f").addEventListener("submit",e=>{e.preventDefault();lookup();});
+document.querySelectorAll(".examples button").forEach(b=>b.addEventListener("click",()=>{
+  $("gene").value=b.dataset.g;$("change").value=b.dataset.c;lookup();}));
+await load();
+const h=location.hash.replace(/^#/,"");
+const m=h&&h.match(/^([A-Za-z0-9]+)-([A-Za-z]+\d+[A-Za-z]+)$/);
+if(m){$("gene").value=m[1];$("change").value=m[2];lookup();}
+else if(D){$("gene").value="SCN2A";$("change").value="R1882Q";lookup();}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

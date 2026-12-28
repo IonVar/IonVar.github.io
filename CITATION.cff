@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use IonVar, please cite it as below."
+title: "IonVar: pathogenicity and gain/loss-of-function interpretation of missense variants in human ion channels"
+abstract: >-
+  IonVar reports the published AlphaMissense pathogenicity score of a missense variant in a
+  human ion-channel protein and, separately, whether the change is more likely to be a gain
+  or a loss of function: read from a curated set of labelled variants when the variant
+  has been measured, or predicted by a per-family model when it has not. The package holds
+  the tool, the label set, every script behind a published number, and the full audit record,
+  including two prospective blind tests reported as they came out.
+authors:
+  - family-names: Moldenhauer
+    given-names: Hans
+    affiliation: "Moldenhauer Lab, Universidad Santo Tomás, Chile"
+version: "1.0.0"
+date-released: "2026-12-28"
+license: MIT
+keywords:
+  - ion channels
+  - missense variants
+  - gain of function
+  - loss of function
+  - variant interpretation
+  - AlphaMissense

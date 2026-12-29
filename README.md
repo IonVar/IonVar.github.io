@@ -52,7 +52,7 @@ barrido/              the literature sweep and its pending/discarded lists
 Every round of work has its own folder under `revision/`, holding the scripts that were
 run, the protocol written **before** the work, and a seal file with the fingerprints of
 whatever was sealed. Every file in the project is listed with its SHA-256 in
-`entorno/MANIFIESTO.sha256` (3,261 files, the Zenodo package included), and the fingerprint of that manifest is in
+`entorno/MANIFIESTO.sha256` (2,585 files: the whole project except the caches, the manifest itself and the Zenodo package, which is a copy of files already listed), and the fingerprint of that manifest is in
 `entorno/MANIFIESTO.huella`. Nothing is deleted: a file that is replaced is first copied
 to `<name>_antes_v<NN>.<ext>`.
 
@@ -290,8 +290,12 @@ prediction is looked at, and the result published as it comes out.
 
 ## Citation and licence
 
-To be completed when the accompanying manuscript is submitted. The accompanying article is
-being prepared as an original paper for *Bioinformatics* (Oxford University Press).
+Moldenhauer, H. (2026). *IonVar: pathogenicity and gain/loss-of-function interpretation of
+missense variants in human ion channels* (version 1.0.0) [Software]. Zenodo.
+https://doi.org/10.5281/zenodo.25758588
+
+The accompanying article is being prepared as an original paper for *Bioinformatics*
+(Oxford University Press); this README will carry its citation once it is published.
 
 AlphaMissense scores are the work of Cheng et al. (Science, 2023) and are redistributed here
 under their own terms. ESM-2 is the work of Lin et al. (Science, 2023). Structural features

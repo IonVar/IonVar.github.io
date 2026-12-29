@@ -12,7 +12,11 @@ authors:
   - family-names: Moldenhauer
     given-names: Hans
     affiliation: "Moldenhauer Lab, Universidad Santo Tomás, Chile"
-doi: "10.5281/zenodo.25758588"
+doi: "10.5281/zenodo.25758587"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25758588"
+    description: "The DOI of version 1.0.0"
 version: "1.0.0"
 date-released: "2026-12-29"
 license: MIT

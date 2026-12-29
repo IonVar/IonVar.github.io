@@ -291,8 +291,10 @@ prediction is looked at, and the result published as it comes out.
 ## Citation and licence
 
 Moldenhauer, H. (2026). *IonVar: pathogenicity and gain/loss-of-function interpretation of
-missense variants in human ion channels* (version 1.0.0) [Software]. Zenodo.
-https://doi.org/10.5281/zenodo.25758588
+missense variants in human ion channels* [Software]. Zenodo. https://doi.org/10.5281/zenodo.25758587
+
+That DOI is the concept DOI: it always resolves to the newest version. Version 1.0.0, the
+one this README describes, has its own DOI, https://doi.org/10.5281/zenodo.25758588
 
 The accompanying article is being prepared as an original paper for *Bioinformatics*
 (Oxford University Press); this README will carry its citation once it is published.

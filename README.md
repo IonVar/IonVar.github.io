@@ -52,7 +52,7 @@ barrido/              the literature sweep and its pending/discarded lists
 Every round of work has its own folder under `revision/`, holding the scripts that were
 run, the protocol written **before** the work, and a seal file with the fingerprints of
 whatever was sealed. Every file in the project is listed with its SHA-256 in
-`entorno/MANIFIESTO.sha256` (3,548 files, the Zenodo package included), and the fingerprint of that manifest is in
+`entorno/MANIFIESTO.sha256` (3,261 files, the Zenodo package included), and the fingerprint of that manifest is in
 `entorno/MANIFIESTO.huella`. Nothing is deleted: a file that is replaced is first copied
 to `<name>_antes_v<NN>.<ext>`.
 
@@ -85,9 +85,9 @@ transcript may then not be the same residue.
 
 ## The label set
 
-`datos/mecanismo_conjunto_v12.csv` — **5,038 labelled variants in 196 genes**:
+`datos/mecanismo_conjunto_v12.csv` — **5,045 labelled variants in 196 genes**:
 
-- **2,311 measured in the laboratory**, read from the publication that measured them
+- **2,318 measured in the laboratory**, read from the publication that measured them
   (patch-clamp or another functional measurement);
 - **2,727 inferred from the clinical phenotype**, which the tool marks as such on every
   screen and which the models down-weight.
@@ -97,13 +97,16 @@ Each label records the gene, the position, both amino acids, the direction
 (the work that measured it / a third-party compilation / a review / a preprint or thesis)
 and whether the direction was measured in a laboratory or inferred from the phenotype.
 
-The set is the result of repeated adversarial curation. Rounds v41 to v60 removed labels
+The set is the result of repeated adversarial curation. Rounds v41 to v62 removed labels
 whose publication turned out to be about another gene, whose direction the publication did
 not actually state, whose position came from a different isoform, or whose match was a
 frameshift rather than the missense change; and corrected labels whose direction was
-backwards. Each removal and each correction is recorded, with the quoted sentence from the
+backwards. They also returned labels that an earlier round had removed for a reason that
+turned out to be wrong, and added measured variants that the literature sweep had never
+extracted (rounds v47, v61 and v62: publications that number residues in a non-canonical
+isoform). Each removal and each correction is recorded, with the quoted sentence from the
 publication, in `datos/cambios_v*.csv` and in the addenda of
-`resultados/version-20-herramienta.md`. The set went from 5,371 to 5,038 labels in the
+`resultados/version-20-herramienta.md`. The set went from 5,371 to 5,045 labels in the
 process. **No label was ever removed because it disagreed with the model.**
 
 ## Method, step by step
@@ -255,7 +258,7 @@ one of them stops being true: that every published figure equals the measured on
 blind set is byte-for-byte the file that was sealed, that no blind label or its position is
 in training, that every label a round removed is really gone and has its recorded reason,
 that every label a round restored is back, and that the page shows both blind tests. The
-current state is **130 of 130 OK**.
+current state is **134 of 134 OK**.
 
 ## Auditing the work
 
@@ -298,5 +301,5 @@ work of their authors, who measured these channels.
 
 ---
 
-*Last updated 2026-12-28. Tool version `1798500127-7b99`; label set 5,038 labels, fingerprint
+*Last updated 2026-12-29. Tool version `1798550269-6099`; label set 5,045 labels, fingerprint
 in `entorno/MANIFIESTO.huella`.*

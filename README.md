@@ -174,18 +174,18 @@ each fold, so it is never picked on the rows it is judged on):
 
 | Family | n | position | variant | nested |
 |---|---:|---:|---:|---:|
-| BK | 37 | 0.756 | 0.756 | 0.788 |
+| BK | 37 | 0.755 | 0.755 | 0.788 |
 | CLC | 190 | 0.712 | 0.739 | 0.663 |
-| Cav | 408 | 0.721 | 0.725 | 0.717 |
-| GABA-A | 162 | 0.793 | 0.826 | 0.789 |
-| GRIN | 152 | 0.797 | 0.825 | 0.802 |
-| HCN | 67 | 0.791 | 0.809 | 0.746 |
+| Cav | 408 | 0.719 | 0.726 | 0.728 |
+| GABA-A | 162 | 0.791 | 0.826 | 0.782 |
+| GRIN | 152 | 0.798 | 0.825 | 0.802 |
+| HCN | 67 | 0.791 | 0.810 | 0.746 |
 | K2P | 42 | 0.696 | 0.670 | 0.593 |
 | Kir | 145 | 0.696 | 0.739 | 0.706 |
-| Kv | 511 | 0.692 | 0.789 | 0.637 |
-| Nav | 1,696 | 0.713 | 0.731 | 0.727 |
+| Kv | 511 | 0.693 | 0.789 | 0.635 |
+| Nav | 1,696 | 0.713 | 0.729 | 0.728 |
 | Orai/STIM | 61 | 0.676 | 0.762 | 0.625 |
-| RyR | 310 | 0.773 | 0.810 | 0.694 |
+| RyR | 310 | 0.773 | 0.811 | 0.694 |
 
 The nested column is the honest one: the gap between it and the others is how much the
 figure owes to choosing the family's configuration on the same data.
@@ -205,6 +205,11 @@ and each test was **run once** and published as it came out.
 | correct | **14 (38.9%)** | **7 (58.3%)** |
 | 95% CI (Wilson) | 0.248 – 0.551 | 0.320 – 0.807 |
 | AUC | 0.43 | 0.50 |
+| answering the set's more frequent direction, no model | **20 (55.6%)** | **10 (83.3%)** |
+
+Both tests fall below that constant rule, which is the comparison that matters: a reader who
+answered loss of function for every variant of the first set, and gain for every variant of the
+second, would have done better than this tool did. The tool's own front page now states it.
 
 **The first blind test failed.** 14 of 36 is below chance, and the audit of those 36 papers
 that followed is what drove rounds v41 to v58: 18 of the 36 publications did not state a

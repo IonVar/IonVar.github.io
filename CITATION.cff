@@ -19,7 +19,12 @@ identifiers:
     description: "The DOI of version 1.0.0"
 version: "1.0.0"
 date-released: "2026-12-29"
-license: MIT
+# The record is not under one licence: the labels and the reports are CC BY 4.0, the code is MIT,
+# and some redistributed data carries its publisher's own terms. See LICENSE.
+license:
+  - CC-BY-4.0
+  - MIT
+license-url: "https://github.com/IonVar/IonVar.github.io/blob/main/LICENSE"
 keywords:
   - ion channels
   - missense variants

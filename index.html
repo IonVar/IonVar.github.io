@@ -552,7 +552,9 @@ function blindtest(){
     " fall in the families served here. Read out of the grid this page serves, with this page's own cut-off, it called <strong>"+
     c.aciertos+" of those "+c.n+" correctly ("+pct(c.exactitud)+", 95% interval "+pct(c.ic95[0])+" to "+pct(c.ic95[1])+
     ", AUC "+c.auc.toFixed(2)+")</strong>: at or below chance, and far from the 0.68 to 0.74 that cross-validation by position measures for the same families"+
-    (fams.length?" ("+fams.join("; ")+")":"")+".";
+    (fams.length?" ("+fams.join("; ")+")":"")+"."+
+    (c.regla_constante?" Answering "+c.regla_constante.direccion+" of function for every one of them, without a model at all, would have called <strong>"+
+      c.regla_constante.aciertos+" of "+c.n+"</strong> correctly.":"");
   $("blindtestMore").innerHTML="The test was run once and is published as it came out: nothing was retuned after seeing it. "+
     "The reading path was checked against the 4,491 training labels, which it scores at 84% and AUC 0.94, so the fault is not in the test. "+
     "Two things qualify the figure and neither rescues it: 8 of the "+c.n+
@@ -583,6 +585,8 @@ function blindtest(){
       ", AUC "+c2.auc.toFixed(2)+")</strong>: "+c2.ganancia.aciertos+" of "+c2.ganancia.n+" gains and "+
       c2.perdida.aciertos+" of "+c2.perdida.n+" losses. It was run once and is published as it came out. "+
       "With "+c2.n+" variants the interval covers both chance and the cross-validated figures, so this test settles nothing either. "+
+      (c2.regla_constante?"Answering "+c2.regla_constante.direccion+" of function for every one of them, without a model at all, would have called <strong>"+
+        c2.regla_constante.aciertos+" of "+c2.n+"</strong> correctly. ":"")+
       "The set is sealed in datos/externo_ciego_v58.csv with its SHA-256, so anyone can check it was fixed before the test.";
   }
   $("blindtest").hidden=false;
